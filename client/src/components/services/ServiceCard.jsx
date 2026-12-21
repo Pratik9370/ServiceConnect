@@ -1,4 +1,4 @@
-import { ArrowUpRight, BadgeDollarSign } from "lucide-react";
+import { ArrowUpRight, BadgeDollarSign, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export const ServiceCard = ({ service }) => (
@@ -15,9 +15,12 @@ export const ServiceCard = ({ service }) => (
     <p className="mt-2 line-clamp-3 flex-1 text-sm leading-6 text-slate-600">{service.description}</p>
     <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
       {service.provider?._id ? (
-        <Link to={`/providers/${service.provider._id}`} className="text-sm font-medium text-slate-600 hover:text-forest">
-          {service.provider.name}
-        </Link>
+        <div className="min-w-0">
+          <Link to={`/providers/${service.provider._id}`} className="block truncate text-sm font-medium text-slate-600 hover:text-forest">
+            {service.provider.name}
+          </Link>
+          {service.provider.location && <span className="mt-1 flex items-center gap-1 text-xs text-slate-400"><MapPin size={12} />{service.provider.location.area}, {service.provider.location.city}</span>}
+        </div>
       ) : <span className="text-sm text-slate-500">{service.provider?.name || "Local provider"}</span>}
       <span className="flex items-center gap-1 text-sm font-bold text-ink">
         <BadgeDollarSign size={16} className="text-forest" />

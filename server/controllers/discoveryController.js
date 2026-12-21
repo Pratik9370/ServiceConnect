@@ -6,11 +6,45 @@ const User = require("../models/User");
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
+const MAX_SEARCH_LENGTH = 100;
 
 const isValidObjectId = (id) =>
   typeof id === "string" && /^[a-f\d]{24}$/i.test(id);
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const getSearchExpression = (value, fieldName) => {
+  if (value === undefined) {
+    return { expression: null };
+  }
+
+  if (typeof value !== "string" || value.length > MAX_SEARCH_LENGTH) {
+    return { error: `${fieldName} must be ${MAX_SEARCH_LENGTH} characters or fewer.` };
+  }
+
+  const search = value.trim();
+  return {
+    expression: search ? new RegExp(escapeRegex(search), "i") : null,
+  };
+};
+
+const getLocationFilter = (location) => {
+  const result = getSearchExpression(location, "Location");
+  if (result.error) {
+    return result;
+  }
+
+  return {
+    expression: result.expression
+      ? {
+          $or: [
+            { "location.city": result.expression },
+            { "location.area": result.expression },
+          ],
+        }
+      : null,
+  };
+};
 
 const getPagination = (query) => {
   const page = query.page === undefined ? DEFAULT_PAGE : Number(query.page);
@@ -78,6 +112,10 @@ const getServices = async (req, res) => {
     }
 
     const query = {};
+    const locationFilter = getLocationFilter(req.query.location);
+    if (locationFilter.error) {
+      return res.status(400).json({ message: locationFilter.error });
+    }
 
     if (req.query.category !== undefined) {
       if (!isValidObjectId(req.query.category)) {
@@ -99,35 +137,71 @@ const getServices = async (req, res) => {
       query.category = { $in: activeCategories };
     }
 
-    if (req.query.search !== undefined) {
-      if (typeof req.query.search !== "string" || req.query.search.length > 100) {
-        return res.status(400).json({ message: "Search must be 100 characters or fewer." });
-      }
-
-      const search = req.query.search.trim();
-      if (search) {
-        const searchExpression = new RegExp(escapeRegex(search), "i");
-        query.$or = [
-          { title: searchExpression },
-          { description: searchExpression },
-        ];
-      }
+    const searchFilter = getSearchExpression(req.query.search, "Search");
+    if (searchFilter.error) {
+      return res.status(400).json({ message: searchFilter.error });
     }
 
     const providerIds = await activeProviderIds();
-    query.provider = { $in: providerIds };
+    if (locationFilter.expression) {
+      const locationProfiles = await ProviderProfile.find({
+        userId: { $in: providerIds },
+        isComplete: true,
+        isActive: true,
+        categoryIds: { $in: await Category.find({ isActive: true }).distinct("_id") },
+        ...locationFilter.expression,
+      }).select("userId");
+      const matchingProviderIds = locationProfiles.map((profile) => profile.userId);
+      query.provider = { $in: matchingProviderIds };
+    } else {
+      query.provider = { $in: providerIds };
+    }
+
+    if (searchFilter.expression) {
+      query.$or = [
+        { title: searchFilter.expression },
+        { description: searchFilter.expression },
+      ];
+    }
 
     const [services, total] = await Promise.all([
       Service.find(query)
         .select(publicServiceFields.join(" "))
         .populate("category", "name slug")
-        .populate("provider", "name")
+        .populate({
+          path: "provider",
+          select: "name",
+        })
         .sort({ createdAt: -1 })
         .skip(pagination.skip)
         .limit(pagination.limit)
         .lean(),
       Service.countDocuments(query),
     ]);
+
+    const providerIdsOnPage = services
+      .map((service) => service.provider?._id)
+      .filter(Boolean);
+    const providerProfiles = await ProviderProfile.find({
+      userId: { $in: providerIdsOnPage },
+      isComplete: true,
+      isActive: true,
+    })
+      .select("userId location")
+      .lean();
+    const locationsByProviderId = new Map(
+      providerProfiles.map((profile) => [
+        profile.userId.toString(),
+        profile.location,
+      ]),
+    );
+    services.forEach((service) => {
+      if (service.provider) {
+        service.provider.location = locationsByProviderId.get(
+          service.provider._id.toString(),
+        );
+      }
+    });
 
     return res.status(200).json({
       services,
@@ -190,18 +264,21 @@ const getProviders = async (req, res) => {
     );
     let matchingProviderIds = providerIds;
 
-    if (req.query.search !== undefined) {
-      if (typeof req.query.search !== "string" || req.query.search.length > 100) {
-        return res.status(400).json({ message: "Search must be 100 characters or fewer." });
-      }
+    const searchFilter = getSearchExpression(req.query.search, "Search");
+    if (searchFilter.error) {
+      return res.status(400).json({ message: searchFilter.error });
+    }
 
-      const search = req.query.search.trim();
-      if (search) {
-        matchingProviderIds = await User.find({
-          _id: { $in: providerIds },
-          name: new RegExp(escapeRegex(search), "i"),
-        }).distinct("_id");
-      }
+    const locationFilter = getLocationFilter(req.query.location);
+    if (locationFilter.error) {
+      return res.status(400).json({ message: locationFilter.error });
+    }
+
+    if (searchFilter.expression) {
+      matchingProviderIds = await User.find({
+        _id: { $in: providerIds },
+        name: searchFilter.expression,
+      }).distinct("_id");
     }
 
     const profileQuery = {
@@ -210,6 +287,9 @@ const getProviders = async (req, res) => {
       isActive: true,
       categoryIds: { $in: activeCategories },
     };
+    if (locationFilter.expression) {
+      Object.assign(profileQuery, locationFilter.expression);
+    }
 
     const [profiles, total] = await Promise.all([
       ProviderProfile.find(profileQuery)

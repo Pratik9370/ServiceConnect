@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { MapPin, Search, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, getErrorMessage } from "../../services/api";
 import { EmptyState, ErrorMessage, Loading } from "../../components/common/Feedback";
@@ -12,6 +12,7 @@ export const ServicesPage = () => {
   const [categories, setCategories] = useState([]);
   const [result, setResult] = useState({ services: [], pagination: null });
   const [search, setSearch] = useState(searchParams.get("search") || "");
+  const [location, setLocation] = useState(searchParams.get("location") || "");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const page = Number(searchParams.get("page") || 1);
@@ -34,6 +35,7 @@ export const ServicesPage = () => {
             limit: 9,
             ...(category ? { category } : {}),
             ...(searchParams.get("search") ? { search: searchParams.get("search") } : {}),
+            ...(searchParams.get("location") ? { location: searchParams.get("location") } : {}),
           },
         });
         setResult(data);
@@ -57,16 +59,23 @@ export const ServicesPage = () => {
 
   const submitSearch = (event) => {
     event.preventDefault();
-    updateParams({ search: search.trim(), page: "" });
+    updateParams({ search: search.trim(), location: location.trim(), page: "" });
   };
 
   return (
     <main className="page-shell py-12">
       <PageHeading eyebrow="Explore" title="Services near you" description="Discover local professionals and services, then connect directly with the provider." />
       <div className="mb-7 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row">
-        <form onSubmit={submitSearch} className="flex flex-1 items-center gap-2 px-2">
-          <Search size={18} className="text-slate-400" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full border-0 py-2 text-sm outline-none" placeholder="Search service title or description" />
+        <form onSubmit={submitSearch} className="flex min-w-0 flex-1 flex-col gap-2 px-2 sm:flex-row sm:items-center">
+          <label className="flex min-w-0 flex-1 items-center gap-2">
+            <Search size={18} className="shrink-0 text-slate-400" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} className="min-w-0 w-full border-0 py-2 text-sm outline-none" placeholder="Search service title or description" aria-label="Search services" />
+          </label>
+          <label className="flex min-w-0 flex-1 items-center gap-2 border-t border-slate-100 pt-2 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
+            <MapPin size={18} className="shrink-0 text-slate-400" />
+            <input value={location} onChange={(event) => setLocation(event.target.value)} className="min-w-0 w-full border-0 py-2 text-sm outline-none" placeholder="City or area" aria-label="Filter services by city or area" />
+            {location && <button type="button" onClick={() => { setLocation(""); updateParams({ location: "", page: "" }); }} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-ink" aria-label="Clear location"><X size={16} /></button>}
+          </label>
           <button className="rounded-lg bg-forest px-4 py-2 text-sm font-semibold text-white">Search</button>
         </form>
         <label className="flex items-center gap-2 border-t border-slate-100 px-2 pt-3 text-sm text-slate-500 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
