@@ -337,14 +337,12 @@ Screenshots are planned for the paths below. The image files will be added befor
 ![Service discovery page](docs/screenshots/service-discovery.png)
 *Search and browse services.*
 
-![Provider profile page](docs/screenshots/provider-profile.png)
-*Public provider profile and contact details.*
+![Provider profile page](docs/screenshots/service-detail.png)
+*Service & its provider details.*
 
 ![Provider dashboard](docs/screenshots/provider-dashboard.png)
 *Provider profile and service management.*
 
-![Admin categories page](docs/screenshots/admin-categories.png)
-*Admin category management.*
 
 **Demonstration video:** `[Add a demo video link when available]`
 
